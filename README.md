@@ -182,6 +182,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 | `remote_ssh_cat` | 读取远程文件 |
 | `remote_ssh_write` | 写入远程文件 |
 | `remote_ssh_grep` | 搜索远程文件内容 |
+| `remote_ssh_code_search` | 搜索远程源码，并把每个命中扩成它所在的代码块（rg 优先，退回 grep） |
 | `remote_ssh_glob` | 查找远程文件 |
 | `remote_ssh_mkdir` | 创建远程目录 |
 | `remote_ssh_delete` | 删除远程文件/目录 |
@@ -245,6 +246,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 | Windows 远程上「同步 / 推送」被拒绝，或 Git 面板报错 | 都是**未适配**，不是故障：`sync` / `push` 依赖 tar-over-ssh（GNU tar + POSIX shell），Git 面板的远端脚本是 POSIX shell 语法。远端文件的修改请用文件面板保存、上传，或用 `remote_ssh_write` 等模型工具 |
 | Windows 远程上保存或上传较大的文件时卡住不动，或报 scp 相关错误 | Windows OpenSSH 把 exec 的 stdin 交给 PowerShell 时，超过约 100 KB 的数据就不再送达，EOF 也时有时无。所以约 36 KB 以内的内容走一次 ssh；更大的保存与上传改用 **scp**（与本机 ssh 同目录的 `scp.exe`，同一套连接参数与口令通道）。scp 用不了（找不到 `scp.exe`、远端路径不是盘符绝对路径、传输失败）时自动回退成按 36 KB 分块追加 —— 慢，但能完成。可用环境变量 `DSH_REMOTE_SSH_SCP=0` 强制走分块 |
 | 已保存的连接改不了端口 / 私钥，只能新建一条，而新建之后工作区、会话全都要重来（服务器端口每次开机都变时尤其难受） | **2.4.51 起已支持原地编辑**（issue [#43](https://github.com/ZhangFengshun/dsh-remote-ssh/issues/43)）：设置 → 远程连接 → 卡片上的「编辑」→ 改完点「保存修改」。连接 `id` 不变，工作区、会话、镜像目录继续沿用；改端口后内置终端也能连上（镜像里的 `.remote-ssh.json` 会同步重写）。口令框留空 = 沿用已存口令 |
+| **「测试连接」或文件/工具类操作报 `连接失败: Host key verification failed.`**（口令是对的，内置「终端」却还能连上） | 主机密钥校验在**身份认证之前**就失败了，口令根本没被发出去 —— 与密码无关。插件对内部连接一律传 `-o StrictHostKeyChecking=accept-new`（`lib/index.js` 的 `sshArgv`）：它只对**从没见过**的主机自动记录 key，**已知主机换了 key** 一律硬失败（这正是防中间人的地方）。典型触发：VM 重装 / 重建 / 换了镜像，或端口转发（如 VirtualBox NAT 的 `127.0.0.1:2222`）改指向了另一台 VM —— 此时 `known_hosts` 里该主机的 **ED25519 / RSA / ECDSA 三把会全都不一样**，不是"少一条记录"。查证与修复：`ssh-keygen -F "[127.0.0.1]:2222"` 看命中行，再 `ssh-keygen -R "[127.0.0.1]:2222"` 删除，然后重连一次由 `accept-new` 写入新 key。**方括号 + 端口是必需的**：插件总是传 `-p`，记录键是 `[host]:port`，只删裸 `host` 删掉的是 22 端口那条、这里一点用没有。先确认换钥是你自己造成的；**不要**用 `StrictHostKeyChecking=no` 或 `~/.ssh/config` 里全局 `Host *` 关掉校验来绕过（那就失去了防中间人的意义）。内置「终端」页签的 wrapper 用的是 `StrictHostKeyChecking=no`（只打 WARNING 不拦），所以"终端能进、文件/工具报错"恰好就是这个签名 |
 | 「测试连接」报 `Permission denied (publickey)` | ① 私钥**带口令**：插件以批处理模式运行（`BatchMode=yes`），无法交互输口令——先用 `ssh-add` 加载，或去掉密钥口令；② Windows host 且用户在 Administrators 组时，公钥须写入 `C:\ProgramData\ssh\administrators_authorized_keys`；③ 用户名的写法（`user` / `.\user` / `user@domain`）要与手动连接一致 |
 | 从 git-bash 启动 `dsh web` 后密钥认证失败 | 2.3.9 起已修复：Windows 下 ssh 解析固定为系统 OpenSSH 绝对路径（此前会误用 Git 自带的 MSYS2 ssh） |
 | 侧边栏文件页签显示「这类内容还没有可用的查看方式。」 | `dsh-better-sidebar` 主机半边未加载：0.18.1 / 0.19.0 / 0.19.1 在 DSH Desktop 上会因 `SessionLogOffset` 运行时导入失败——降到 0.18.0 或使用修复版（上游 PR [#641](https://github.com/omdsh-dev/DSH-better-sidebar/pull/641)） |
