@@ -421,9 +421,9 @@ function grab(text, name) {
   check(/remoteSyncDown\(subprocess, signalRunner\(sig\)/.test(src) && /remoteSyncUp\(subprocess, p, ws\.remotePath, ws\.mirrorPath, syncOptsFrom\(ws, args\), sig\)/.test(src),
     'E sync / push 工具把 signal 交给底下两层')
 
-  // 13 个工具：profiles / kill 不需要信号（一个读设置、一个关会话）
+  // 14 个工具：profiles / kill 不需要信号（一个读设置、一个关会话）
   const allTools = [...src.matchAll(/name: "(remote_ssh_[a-z_]+)"/g)].map((m) => m[1])
-  check(allTools.length === 13, 'E 工具总数仍是 13（' + allTools.length + '）')
+  check(allTools.length === 14, 'E 工具总数仍是 14（' + allTools.length + '）')
   check(allTools.filter((t) => SSH_TOOLS.indexOf(t) >= 0).length === 11, 'E 其中 11 个走 SSH')
 
   // M. 变异负向控制：断言必须有牙

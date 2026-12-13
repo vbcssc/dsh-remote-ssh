@@ -2,6 +2,53 @@
 
 本文件的版本号与 `package.json` 的 `version` 保持一致。每个版本对应一个 Cordis Package 快照（`pkg-N`）。
 
+## [2.4.58] — 2026-12-14
+
+### 修复：远端不可达时，远程工作区里的 write/edit 会终结整个 host
+
+绑定远程工作区的工作区里任何 `write` / `edit`，写回桥都会把 `tar cf -` 灌给 `ssh ... tar xf -`。
+远端不可达（VM 关机、sshd 未起、端口转发指向空）时 ssh 立刻退出，而 tar 还在往它的 stdin 写；
+`runTarPipe` 的 `a.stdout.pipe(b.stdin)` 没有接管两端流的 `error`，写失败冒成
+`uncaughtException`（Windows 上是 `write EOF` / `errno -4095`，Linux 上是 `EPIPE`），
+`installFailLoud` 按致命异常 `exit(1)`，桌面版随即弹出「应用无法启动或已意外停止」。
+
+| 场景 | 之前 | 现在 |
+|---|---|---|
+| 小文件（1 KB） | 只拿到一条「同步失败」，不崩 | 不变 |
+| 大文件（100 KB+） | 第二次写撞上已关闭的管道 → host 退出 | 写失败被消费，回落成「本地镜像已写入成功，但同步到远端失败：…」，进程存活 |
+
+独立进程对照复现（20 MB tar → 不可达的 ssh）：不挂监听得到 `UNCAUGHT: EPIPE`；两端各挂 `error`
+后存活并记录原因。小文件不崩是因为 tar 一次就写完，那时管道还活着。
+
+**崩溃前已落盘的改动是成功的**——那次 write 的结果只是没来得及写进会话日志，恢复时 DSH 会补一条
+`TOOL_OUTCOME_UNKNOWN`。重试前先看文件，否则会写出重复行。
+
+### 新增：`remote_ssh_code_search`
+
+按源码语义搜索远端：先用 `rg` 找命中，再按缩进把每个命中扩成它所在的代码块（向上找缩进更小的
+`function` / `def` / `class` / `struct` 等定义行，向下带 `contextLines`），返回 `### 路径:起-止`
+加代码正文。参数：`pattern`（正则）、`path`、`include`、`caseSensitive`、`contextLines`（默认 40）、
+`maxBlocks`（默认 20）、`timeBudgetSec`（默认 60）。
+
+不做 AST 解析：无缩进或压缩过的代码会退化成命中行加 `contextLines` 的窗口。
+
+真机（Debian 13，`/home/vbcssc/hz-rk3562`，19 万 `.c`）：`int main`、45 s 预算，7.8 s 返回 3 块，
+锚点落在 `typedef struct _MP3DecInfo` 与函数定义行。
+
+### 修复：`remote_ssh_code_search` 在无 ripgrep 的远端不可用
+
+第一版回退到裸 `grep -rnIE`，在 44 万文件的 SDK 上 180 秒都跑不完，而且超时返回空：
+
+- 加远端墙钟预算（`timeout` 兜底），到点返回已找到的部分；2 s 预算 5.1 s 收尾，不挂住池化会话。
+- `--exclude-dir=.git/.repo/node_modules/__pycache__/.venv/venv`——grep 不认 `.gitignore`。
+- `--line-buffered`：管道是块缓冲，进程被杀时缓冲区一起丢，超时就成了「有结果也不返回」。
+- 去掉 grep 命令行上多余的第二个 `--`（会被当成文件名操作数，报 `no such file`）。
+
+### 修复：用户级安装的 rg 探测
+
+非交互 SSH 不读 `~/.profile` / `~/.bashrc`，`apt-get download` 加 `dpkg-deb -x` 装进
+`~/.local/bin` 的 rg 不在 PATH 里，`command -v rg` 找不到。改为 PATH 优先、其次
+`$HOME/.local/bin/rg`、都没有才用 grep。同一查询实测：rg 63 ms，grep 7619 ms。
 ## [2.4.57] — 2026-12-13
 
 ### 修复：better-sidebar 0.34.0 的两个新 git 端点没有接管（远程会话会读/写本地镜像）
