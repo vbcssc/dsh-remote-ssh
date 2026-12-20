@@ -14,7 +14,7 @@ A **DSH** plugin like **VSCode Remote-SSH**: connect to remote HPC / servers via
 | 📂 Remote Files | Built-in **Files** tab reads/writes remote files directly via SSH — no sync needed |
 | 💻 Remote Terminal | Built-in **Terminal** tab auto-detects remote workspaces, opens an SSH interactive shell **in the workspace's remote directory** (like VSCode Remote-SSH) |
 | 🌐 Remote Workspace | Select a remote directory to create a native workspace, one-click enter |
-| 🤖 Model Tools | 13 `remote_ssh_*` tools, session-aware with auto-filled connection params; command-level timeout + `remote_ssh_kill` recovery |
+| 🤖 Model Tools | 16 `remote_ssh_*` tools, session-aware with auto-filled connection params; command-level timeout + `remote_ssh_kill` recovery |
 | 🗂️ `@` Completion | In a remote-workspace session, `@` completion lists **remote** files (git repos via `git ls-files`, measured 0.1s; bounded `find` otherwise; cached index + 900ms query budget so the caret never stalls) |
 | ⚡ Faster Opens | Single-roundtrip merged reads + raw text fast path + result cache (LRU + 5s TTL): first open ≈**1.31×**, repeat opens within TTL **0 round-trips**, expired revalidation **≈5×** (measured on a real HPC); `remote_ssh_exec` connection reuse **≈15×** |
 
@@ -68,7 +68,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 **Three steps**
 
 1. **Settings → Remote SSH** → Click “+ Add Connection”, fill in host / port / user / key and verify with “Save and test” (or save first and click “Test Connection” on that row — the result shows right under it); an existing `~/.ssh/config` can be imported via “Import from ~/.ssh/config…”. **Saved connections can be edited in place** via “Edit” on the row (ports that change on every boot, rotated keys) — the connection `id` stays the same, so its workspaces and sessions keep working; nothing has to be rebuilt. **“Delete” asks for confirmation first** and lists the remote workspaces it takes with it
-2. **Add Workspace** → Choose "Select Remote Directory…" → Pick a connection → Browse and select a remote directory (it becomes a native DSH workspace); if the directory does not exist yet, click "📁 New folder" to create it in place (both the local and remote tabs) — the picker then enters it automatically
+2. **Add a remote workspace** → Click the globe button "Add remote workspace" next to the sidebar's native "Add workspace" button (the native button still opens DSH's own local directory picker; both coexist) → the "🌐 Remote" tab opens by default → pick a connection → browse and select a remote directory (it becomes a native DSH workspace); if the directory does not exist yet, click "📁 New folder" to create it in place (both the local and remote tabs) — the picker then enters it automatically
 3. Inside that workspace session: the built-in **Files** tab shows remote files (edits save straight back to remote), and the **Terminal** tab auto-SSHes **into the workspace's remote directory** (key auth only)
 
 **Just ask the model** (connection params are auto-filled inside a remote-workspace session):
@@ -106,7 +106,7 @@ Returns `{ ok, exitCode, stdout, stderr, error, truncated, isTimeout }` — e.g.
 { "path": "~/project/train.py" }
 ```
 
-`remote_ssh_cat` transfers base64 (binary-safe); `remote_ssh_write` is atomic (temp file + rename).
+`remote_ssh_cat` transfers base64 (binary-safe); `remote_ssh_write` is atomic (temp file + rename). To read several files at once or page through a large file use `remote_ssh_read_full` (48000 characters per page, continue with `page`). To write several files at once, or supply content as line arrays (`files: [{ filePath, lines, trailingNewline? }]` — each line is its own string, avoiding the template-literal backtick trap), use `remote_ssh_batch_write_files` (mirrors `batch_write_files`, ≤20 files, per-file `written`/`failed`).
 
 **3 · Long jobs and hung-command recovery**:
 
@@ -167,7 +167,7 @@ Returns `{ ok, exitCode, stdout, stderr, error, truncated, isTimeout }` — e.g.
   - **keep drafts off the remote** with a per-workspace `writeBack: false`, or exclude paths via `writeBackExclude` (mirror-relative, `*` / `**` / `?`, trailing `/` = directory prefix), e.g. `["_patch/**", "*.log"]`.
   - **Guard B (since 2.4.25, on by default) — look before you push**: after a successful push the plugin records the remote's `size:mtime` (`~/.dsh/remote-ssh/writeback-mtimes.json`); before pushing the same path again it re-checks and, **if the remote changed or the file is gone, it does not push** and reports an error saying the local mirror write succeeded, pointing at `remote_ssh_sync` (pull and compare) and `remote_ssh_push` (overwrite deliberately). On a shared cluster the most common "other writer" is **your own finished job** — this is exactly the "job updated the remote, mirror was stale, agent overwrote it" case.
     - The comparison happens **only on the remote's own timeline** (never remote-vs-local mtime: clock skew and tar/base64 rewrites make the two incomparable). **Unreadable ≠ changed**: a failed `stat` or a flaky ssh connection counts as "unknown state" and the push proceeds with a log line.
-    - Records are cleared after an explicit remote write (`remote_ssh_write`, Files-tab save) and after a successful `remote_ssh_push` / `remote_ssh_sync` (mirror and remote agree again) — which is also the documented way out when guard B blocks you.
+    - Records are cleared after an explicit remote write (`remote_ssh_write`, `remote_ssh_batch_write_files`, Files-tab save) and after a successful `remote_ssh_push` / `remote_ssh_sync` (mirror and remote agree again) — which is also the documented way out when guard B blocks you.
     - **Turn it off** with `writeBackFreshness: false` or `DSH_REMOTE_SSH_WRITEBACK_FRESHNESS=off` (back to unconditional overwrite).
   - **All of these are reachable in the settings panel** (since 2.4.25): Settings → this plugin → "Write-back & terminal (advanced)" holds `nodePath` / `writeBackFailure` / `writeBackFreshness`, and each remote workspace has its own "enable write-back + write-back excludes" controls.
 
@@ -179,8 +179,10 @@ Returns `{ ok, exitCode, stdout, stderr, error, truncated, isTimeout }` — e.g.
 | `remote_ssh_exec` | Execute remote command (default 120s **local wait budget**; `timeoutMs` to relax/disable; cancelling SIGHUPs the remote process group) |
 | `remote_ssh_kill` | Force-close pooled SSH sessions and best-effort SIGHUP the remote process group (recovery for hung commands) |
 | `remote_ssh_ls` | List remote directory |
-| `remote_ssh_cat` | Read remote file |
+| `remote_ssh_cat` | Read remote file (whole file, ≤4 MiB) |
+| `remote_ssh_read_full` | Read remote files page by page (mirrors `read_full`: multi-file, line-based pages, unreadable files go to skipped, ≤4 MiB per file) |
 | `remote_ssh_write` | Write remote file |
+| `remote_ssh_batch_write_files` | Write multiple remote files (mirrors `batch_write_files`: `files: [{ filePath, lines, trailingNewline? }]`, line arrays, ≤20 per call, per-file written/failed) |
 | `remote_ssh_grep` | Search remote file contents |
 | `remote_ssh_code_search` | Search remote source and expand each hit into its enclosing code block (ripgrep, falling back to grep) |
 | `remote_ssh_glob` | Find remote files by glob |

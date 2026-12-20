@@ -14,7 +14,7 @@
 | 📂 远程文件 | 内置「文件」页签直接 SSH 读写远程文件，无需同步 |
 | 💻 远程终端 | 内置「终端」页签自动检测远程工作区，SSH 交互式终端，**落在工作区对应的远程目录**（与 VSCode Remote-SSH 一致） |
 | 🌐 远程工作区 | 选择远程目录创建原生工作区，一键进入远程环境 |
-| 🤖 模型工具 | 13 个 `remote_ssh_*` 工具，会话感知免填连接参数；命令级超时 + `remote_ssh_kill` 兜底恢复 |
+| 🤖 模型工具 | 16 个 `remote_ssh_*` 工具，会话感知免填连接参数；命令级超时 + `remote_ssh_kill` 兜底恢复 |
 | 🗂️ `@` 引用补全 | 远程工作区会话里 `@` 补全列**远端**文件（git 仓库走 `git ls-files`，实测 0.1s；非 git 用有界 `find`；索引缓存 + 900ms 查询预算，超时降级不卡输入框） |
 | ⚡ 打开提速 | 单往返合并读 + raw 文本快路径 + 结果缓存（LRU + 5s TTL）：首开 ≈**1.31×**，TTL 内重复打开 **0 往返**，过期复验 **≈5×**（真实超算实测）；`remote_ssh_exec` 连接复用 **≈15×** |
 
@@ -68,7 +68,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 **三步上手**
 
 1. **设置 → 远程连接** → 点「+ 添加连接」填主机 / 端口 / 用户 / 密钥，用「保存并测试」一步验证（也可以保存后点这一行的「测试连接」，结果就显示在这一行下面）；已有 `~/.ssh/config` 可点「从 ~/.ssh/config 导入…」。**已保存的连接点这一行的「编辑」就能改**（端口每次开机都变、换了私钥都常见）——连接 `id` 不变，挂在它下面的工作区与会话继续沿用，不用重建；**「删除」会先弹窗确认**，并写明会连带移除哪些远程工作区
-2. **添加工作区** → 选「选择远程目录…」→ 选连接 → 浏览并选择远程目录（该目录会成为原生 DSH 工作区）；目录还不存在时点「📁 新建目录」就地创建（本地 / 远程 tab 均支持），创建后自动进入新目录
+2. **添加远程工作区** → 点侧边栏原生「添加工作区」按钮旁的地球按钮「添加远程工作区」（原生按钮仍打开 DSH 自带的本地目录选择器，两者并存）→ 默认在「🌐 远程目录」tab → 选连接 → 浏览并选择远程目录（该目录会成为原生 DSH 工作区）；目录还不存在时点「📁 新建目录」就地创建（本地 / 远程 tab 均支持），创建后自动进入新目录
 3. 进入该工作区会话：内置「文件」页签直接显示远程文件（编辑保存直写远程），「终端」页签自动 SSH 到该工作区的**远程目录**（仅密钥认证）
 
 **会话内直接对模型说**（远程工作区会话中免填连接参数）：
@@ -106,7 +106,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 { "path": "~/project/train.py" }
 ```
 
-`remote_ssh_cat` 走 base64 传输（二进制安全），`remote_ssh_write` 为原子写入（写临时文件再 rename）。
+`remote_ssh_cat` 走 base64 传输（二进制安全），`remote_ssh_write` 为原子写入（写临时文件再 rename）。要一次读多个文件或大文件翻页用 `remote_ssh_read_full`（每页 48000 字符，可按 `page` 翻页）；要一次写多个文件，或按行数组给内容（`files: [{ filePath, lines, trailingNewline? }]`，每行是独立字符串，避免模板字面量里的反引号陷阱）用 `remote_ssh_batch_write_files`（对齐 `batch_write_files`，单次最多 20 个，返回 `written` / `failed` 明细）。
 
 **示例 3 · 长时任务与挂起恢复**（构建 / 训练显式放宽，卡住可强杀会话）：
 
@@ -167,7 +167,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
   - **不想让草稿跟着进远端**：工作区可设 `writeBack: false` 整体关闭，或用 `writeBackExclude` 排除路径（镜像相对路径，支持 `*` / `**` / `?`，结尾带 `/` 视为目录前缀），例如 `["_patch/**", "*.log"]`。
   - **护栏 B（2.4.25 起，默认开）：推之前先看远端有没有被别人改过**。推送成功后插件记下远端的 `size:mtime`（`~/.dsh/remote-ssh/writeback-mtimes.json`），下次推同一路径前复查：**不一致或远端那份已消失 → 不推送**，并报错说明"本地镜像已写入成功、只是没推到远端"，给出 `remote_ssh_sync`（拉下来比对）/ `remote_ssh_push`（确认以本地为准）两条出路。共享集群上最常见的"另一个写入者"就是**你自己刚跑完的作业**，这条护栏挡的正是"作业改了远端、镜像还是旧版、agent 再写一次把改动覆盖掉"。
     - 只在**远端自己的时间轴**上自比（不与本地 mtime 比：跨机时钟偏移、tar/base64 重写都会让两边不可比）；**读不到 ≠ 被改过** —— `stat` 失败、ssh 抖动都归为"状态未知"照常推送，只留一行日志。
-    - 显式写远端（`remote_ssh_write`、文件面板保存）或 `remote_ssh_push` / `remote_ssh_sync` 成功之后，相关记录会被清掉（那之后镜像与远端又是一致的）—— 这也是被拦下后的官方出路。
+    - 显式写远端（`remote_ssh_write`、`remote_ssh_batch_write_files`、文件面板保存）或 `remote_ssh_push` / `remote_ssh_sync` 成功之后，相关记录会被清掉（那之后镜像与远端又是一致的）—— 这也是被拦下后的官方出路。
     - **关掉它**：设置 `writeBackFreshness: false`，或环境变量 `DSH_REMOTE_SSH_WRITEBACK_FRESHNESS=off`（回到"每次都无条件覆盖"）。
   - **这些开关都能在设置面板里改**（2.4.25 起）：设置 → 本插件 → 「写回与终端（进阶）」有 `nodePath` / `writeBackFailure` / `writeBackFreshness`；每个远程工作区下面多一组「启用写回 + 写回排除」。
 
@@ -179,8 +179,10 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 | `remote_ssh_exec` | 执行远程命令（默认 120s **本地等待预算**，`timeoutMs` 可放宽/禁用；按停止键取消会 SIGHUP 远端进程组） |
 | `remote_ssh_kill` | 强制关闭池化 SSH 会话，并尽力给远端进程组发 SIGHUP（挂起命令的兜底恢复） |
 | `remote_ssh_ls` | 列举远程目录 |
-| `remote_ssh_cat` | 读取远程文件 |
+| `remote_ssh_cat` | 读取远程文件（整份，≤4 MiB） |
+| `remote_ssh_read_full` | 分页读取远程文件（对齐 `read_full`：多文件、按行拼页、不可读只进 skipped、单文件 ≤4 MiB） |
 | `remote_ssh_write` | 写入远程文件 |
+| `remote_ssh_batch_write_files` | 批量写入远程文件（对齐 `batch_write_files`：`files: [{ filePath, lines, trailingNewline? }]`，按行数组、单次 ≤20 个，逐文件返回 written/failed） |
 | `remote_ssh_grep` | 搜索远程文件内容 |
 | `remote_ssh_code_search` | 搜索远程源码，并把每个命中扩成它所在的代码块（rg 优先，退回 grep） |
 | `remote_ssh_glob` | 查找远程文件 |
