@@ -381,7 +381,7 @@ function grab(text, name) {
 // ---------------------------------------------------------------- E. 源码接线
 {
   console.log('E. 源码接线（13 个走 SSH 的工具都要接信号）')
-  const SSH_TOOLS = ['remote_ssh_exec', 'remote_ssh_ls', 'remote_ssh_cat', 'remote_ssh_read_full', 'remote_ssh_write', 'remote_ssh_batch_write_files', 'remote_ssh_grep',
+  const SSH_TOOLS = ['remote_ssh_exec', 'remote_ssh_ls', 'remote_ssh_cat', 'remote_ssh_read_full', 'remote_ssh_write', 'remote_ssh_write_file', 'remote_ssh_grep',
     'remote_ssh_glob', 'remote_ssh_mkdir', 'remote_ssh_delete', 'remote_ssh_move', 'remote_ssh_sync', 'remote_ssh_push']
   const regions = {}
   for (const name of SSH_TOOLS) {

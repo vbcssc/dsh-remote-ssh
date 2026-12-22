@@ -106,7 +106,7 @@ Returns `{ ok, exitCode, stdout, stderr, error, truncated, isTimeout }` — e.g.
 { "path": "~/project/train.py" }
 ```
 
-`remote_ssh_cat` transfers base64 (binary-safe); `remote_ssh_write` is atomic (temp file + rename). To page through a large remote file use `remote_ssh_read_full` (one file per call, 48000 characters per page, page 1 by default; continue with `page` in 1..totalPages, out-of-range pages return `page_out_of_range`, result carries `ok`/`fileLines`/`pageLines`). To write one remote file from line arrays (`filePath`, `lines`, `trailingNewline?` — each line is its own string, avoiding the template-literal backtick trap), use `remote_ssh_batch_write_files` (mirrors `write_file`, single file; call once per file for several, returns `{ ok, path, lines, bytes, error? }`).
+`remote_ssh_cat` transfers base64 (binary-safe); `remote_ssh_write` is atomic (temp file + rename). To page through a large remote file use `remote_ssh_read_full` (one file per call, 48000 characters per page, page 1 by default; continue with `page` in 1..totalPages, out-of-range pages return `page_out_of_range`, result carries `ok`/`fileLines`/`pageLines`). To write one remote file from line arrays (`filePath`, `lines`, `trailingNewline?` — each line is its own string, avoiding the template-literal backtick trap), use `remote_ssh_write_file` (mirrors `write_file`, single file; call once per file for several, returns `{ ok, path, lines, bytes, error? }`).
 
 **3 · Long jobs and hung-command recovery**:
 
@@ -167,7 +167,7 @@ Returns `{ ok, exitCode, stdout, stderr, error, truncated, isTimeout }` — e.g.
   - **keep drafts off the remote** with a per-workspace `writeBack: false`, or exclude paths via `writeBackExclude` (mirror-relative, `*` / `**` / `?`, trailing `/` = directory prefix), e.g. `["_patch/**", "*.log"]`.
   - **Guard B (since 2.4.25, on by default) — look before you push**: after a successful push the plugin records the remote's `size:mtime` (`~/.dsh/remote-ssh/writeback-mtimes.json`); before pushing the same path again it re-checks and, **if the remote changed or the file is gone, it does not push** and reports an error saying the local mirror write succeeded, pointing at `remote_ssh_sync` (pull and compare) and `remote_ssh_push` (overwrite deliberately). On a shared cluster the most common "other writer" is **your own finished job** — this is exactly the "job updated the remote, mirror was stale, agent overwrote it" case.
     - The comparison happens **only on the remote's own timeline** (never remote-vs-local mtime: clock skew and tar/base64 rewrites make the two incomparable). **Unreadable ≠ changed**: a failed `stat` or a flaky ssh connection counts as "unknown state" and the push proceeds with a log line.
-    - Records are cleared after an explicit remote write (`remote_ssh_write`, `remote_ssh_batch_write_files`, Files-tab save) and after a successful `remote_ssh_push` / `remote_ssh_sync` (mirror and remote agree again) — which is also the documented way out when guard B blocks you.
+    - Records are cleared after an explicit remote write (`remote_ssh_write`, `remote_ssh_write_file`, Files-tab save) and after a successful `remote_ssh_push` / `remote_ssh_sync` (mirror and remote agree again) — which is also the documented way out when guard B blocks you.
     - **Turn it off** with `writeBackFreshness: false` or `DSH_REMOTE_SSH_WRITEBACK_FRESHNESS=off` (back to unconditional overwrite).
   - **All of these are reachable in the settings panel** (since 2.4.25): Settings → this plugin → "Write-back & terminal (advanced)" holds `nodePath` / `writeBackFailure` / `writeBackFreshness`, and each remote workspace has its own "enable write-back + write-back excludes" controls.
 
@@ -182,7 +182,7 @@ Returns `{ ok, exitCode, stdout, stderr, error, truncated, isTimeout }` — e.g.
 | `remote_ssh_cat` | Read remote file (whole file, ≤4 MiB) |
 | `remote_ssh_read_full` | Read one remote file page by page (mirrors `read_full`: single file, line-based pages, page 1 by default, out-of-range or unreadable returns `ok:false` with `reason`, ≤4 MiB per file) |
 | `remote_ssh_write` | Write remote file |
-| `remote_ssh_batch_write_files` | Write one remote file from line arrays (mirrors `write_file`: `filePath`, `lines`, `trailingNewline?`, single file; call once per file for several, returns `{ ok, path, lines, bytes, error? }`) |
+| `remote_ssh_write_file` | Write one remote file from line arrays (mirrors `write_file`: `filePath`, `lines`, `trailingNewline?`, single file; call once per file for several, returns `{ ok, path, lines, bytes, error? }`) |
 | `remote_ssh_grep` | Search remote file contents |
 | `remote_ssh_code_search` | Search remote source and expand each hit into its enclosing code block (ripgrep, falling back to grep) |
 | `remote_ssh_glob` | Find remote files by glob |

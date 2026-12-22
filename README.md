@@ -106,7 +106,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 { "path": "~/project/train.py" }
 ```
 
-`remote_ssh_cat` 走 base64 传输（二进制安全），`remote_ssh_write` 为原子写入（写临时文件再 rename）。分页读取一个远程大文件用 `remote_ssh_read_full`（单文件，每页 48000 字符，默认只读第 1 页；按 `page` 1..totalPages 翻页，越界返回 `page_out_of_range`，结果带 `ok`/`fileLines`/`pageLines`）；按行数组写一个远程文件（`filePath`、`lines`、`trailingNewline?`，每行是独立字符串，避免模板字面量里的反引号陷阱）用 `remote_ssh_batch_write_files`（对齐 `write_file`，单文件；多文件在程序中逐个调用，返回 `{ ok, path, lines, bytes, error? }`）。
+`remote_ssh_cat` 走 base64 传输（二进制安全），`remote_ssh_write` 为原子写入（写临时文件再 rename）。分页读取一个远程大文件用 `remote_ssh_read_full`（单文件，每页 48000 字符，默认只读第 1 页；按 `page` 1..totalPages 翻页，越界返回 `page_out_of_range`，结果带 `ok`/`fileLines`/`pageLines`）；按行数组写一个远程文件（`filePath`、`lines`、`trailingNewline?`，每行是独立字符串，避免模板字面量里的反引号陷阱）用 `remote_ssh_write_file`（对齐 `write_file`，单文件；多文件在程序中逐个调用，返回 `{ ok, path, lines, bytes, error? }`）。
 
 **示例 3 · 长时任务与挂起恢复**（构建 / 训练显式放宽，卡住可强杀会话）：
 
@@ -167,7 +167,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
   - **不想让草稿跟着进远端**：工作区可设 `writeBack: false` 整体关闭，或用 `writeBackExclude` 排除路径（镜像相对路径，支持 `*` / `**` / `?`，结尾带 `/` 视为目录前缀），例如 `["_patch/**", "*.log"]`。
   - **护栏 B（2.4.25 起，默认开）：推之前先看远端有没有被别人改过**。推送成功后插件记下远端的 `size:mtime`（`~/.dsh/remote-ssh/writeback-mtimes.json`），下次推同一路径前复查：**不一致或远端那份已消失 → 不推送**，并报错说明"本地镜像已写入成功、只是没推到远端"，给出 `remote_ssh_sync`（拉下来比对）/ `remote_ssh_push`（确认以本地为准）两条出路。共享集群上最常见的"另一个写入者"就是**你自己刚跑完的作业**，这条护栏挡的正是"作业改了远端、镜像还是旧版、agent 再写一次把改动覆盖掉"。
     - 只在**远端自己的时间轴**上自比（不与本地 mtime 比：跨机时钟偏移、tar/base64 重写都会让两边不可比）；**读不到 ≠ 被改过** —— `stat` 失败、ssh 抖动都归为"状态未知"照常推送，只留一行日志。
-    - 显式写远端（`remote_ssh_write`、`remote_ssh_batch_write_files`、文件面板保存）或 `remote_ssh_push` / `remote_ssh_sync` 成功之后，相关记录会被清掉（那之后镜像与远端又是一致的）—— 这也是被拦下后的官方出路。
+    - 显式写远端（`remote_ssh_write`、`remote_ssh_write_file`、文件面板保存）或 `remote_ssh_push` / `remote_ssh_sync` 成功之后，相关记录会被清掉（那之后镜像与远端又是一致的）—— 这也是被拦下后的官方出路。
     - **关掉它**：设置 `writeBackFreshness: false`，或环境变量 `DSH_REMOTE_SSH_WRITEBACK_FRESHNESS=off`（回到"每次都无条件覆盖"）。
   - **这些开关都能在设置面板里改**（2.4.25 起）：设置 → 本插件 → 「写回与终端（进阶）」有 `nodePath` / `writeBackFailure` / `writeBackFreshness`；每个远程工作区下面多一组「启用写回 + 写回排除」。
 
@@ -182,7 +182,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 | `remote_ssh_cat` | 读取远程文件（整份，≤4 MiB） |
 | `remote_ssh_read_full` | 分页读取一个远程文件（对齐 `read_full`：单文件、按行拼页、默认只读第 1 页、越界/不可读返回 `ok:false` 与 `reason`、单文件 ≤4 MiB） |
 | `remote_ssh_write` | 写入远程文件 |
-| `remote_ssh_batch_write_files` | 按行数组写入一个远程文件（对齐 `write_file`：`filePath`、`lines`、`trailingNewline?`，单文件；多文件逐个调用，返回 `{ ok, path, lines, bytes, error? }`） |
+| `remote_ssh_write_file` | 按行数组写入一个远程文件（对齐 `write_file`：`filePath`、`lines`、`trailingNewline?`，单文件；多文件逐个调用，返回 `{ ok, path, lines, bytes, error? }`） |
 | `remote_ssh_grep` | 搜索远程文件内容 |
 | `remote_ssh_code_search` | 搜索远程源码，并把每个命中扩成它所在的代码块（rg 优先，退回 grep） |
 | `remote_ssh_glob` | 查找远程文件 |

@@ -1,4 +1,4 @@
-// remote_ssh_batch_write_files 的契约测试（单文件、输入语义对齐 write_file）。
+// remote_ssh_write_file 的契约测试（单文件、输入语义对齐 write_file）。
 // 纯函数与单文件写入编排都从 lib/index.js 抽出真实现来跑；remoteWriteFile / freshnessForget 换成桩，
 // 验证：行拼接与尾随换行、单文件参数校验、单文件返回、失败报告、freshness 记录作废、源码接线。
 import { readFileSync } from 'node:fs'
@@ -155,8 +155,8 @@ function reset() { wCalls.length = 0; forgets.length = 0 }
 // D. 源码接线
 // ---------------------------------------------------------------------------
 console.log('D. 源码接线')
-check(SRC.includes('name: "remote_ssh_batch_write_files"'), '注册了 remote_ssh_batch_write_files')
-const start = SRC.indexOf('name: "remote_ssh_batch_write_files"')
+check(SRC.includes('name: "remote_ssh_write_file"'), '注册了 remote_ssh_write_file')
+const start = SRC.indexOf('name: "remote_ssh_write_file"')
 const nextReg = SRC.indexOf('\n  register({', start + 10)
 const toolBlock = SRC.slice(start, nextReg < 0 ? SRC.length : nextReg)
 check(/filePath: \{ type: "string", required: true/.test(toolBlock), '参数改为单个必填 filePath')
@@ -176,7 +176,7 @@ check(!/isAbort/.test(toolBlock) && !/isTimeout/.test(toolBlock), '注册块不�
 check(!/MAX_BATCH_WRITE_FILES/.test(SRC), '不再保留批量上限常量')
 check(/freshnessForget\(stateDir, p\.id, request\.path\)/.test(helperSrc), '成功写入后作废 freshness 记录')
 check(/await remoteWriteFile\(runner, p, request\.path, request\.text\)/.test(helperSrc), '实际写入复用 remoteWriteFile（与 remote_ssh_write 同路径）')
-check(/remote_ssh_batch_write_files/.test(SRC.slice(SRC.indexOf('function remoteWorkspaceReadme'), SRC.indexOf('function remoteWorkspaceReadme') + 3000)), '远程工作区说明文件列出该工具')
+check(/remote_ssh_write_file/.test(SRC.slice(SRC.indexOf('function remoteWorkspaceReadme'), SRC.indexOf('function remoteWorkspaceReadme') + 3000)), '远程工作区说明文件列出该工具')
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败')
 process.exit(fail ? 1 : 0)
