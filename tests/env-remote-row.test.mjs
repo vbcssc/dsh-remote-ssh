@@ -6,10 +6,11 @@
  * 看不到 host 与远端路径 —— 内置的 `project` 行显示的就是会话工作目录，
  * 而远程工作区在本机只是一个镜像。
  *
- * 修法（两轮）：① 先**新增**一行（id `remote-ssh`）显示 `user@host` + 远端路径；
- * ② 用户反馈「还是显示本地路径」→ 改为**接管**内置 `project` 行（槽位目录：reusing a shipped id
- * replaces that cell）：远程会话以远端为主、本地镜像降为次要；**本地会话必须自己画工作目录**，
- * 否则那一行会凭空消失。
+ * 修法（三轮）：① 先**新增**一行（id `remote-ssh`）显示 `user@host` + 远端路径；
+ * ② 用户反馈「还是显示本地路径」→ 改为**接管**内置 `project` 行：远程会话以远端为主、本地镜像降为次要；
+ * **本地会话必须自己画工作目录**，否则那一行会凭空消失；
+ * ③ DSH 0.3.0-rc.2 的槽位核心对 list slot 的同 id 同 priority 重复注册抛错 → 注册加 `priority: -1`
+ * 影子覆盖内置的默认 priority 0（槽位目录：reusing a shipped id replaces that cell）。
  *
  * 分四段：A 宿主端点行为（真跑源码里的函数体）；B 客户端接线与两种渲染；
  * C 双语键；D 变异控制。
@@ -88,8 +89,8 @@ function grab(text, marker) {
 {
   console.log('B. 客户端：接管内置 project 行，远程 / 本地两种渲染')
   check(/slots\.inject\("conversation\.session\.panel\.environment\.row"/.test(client), '注入 0.3 的 environment.row 槽位')
-  check(/name: "conversation\.session\.panel\.environment\.row",\s*\n\s*id: "project",\s*\n\s*order: 0/.test(client),
-    '用 **id=project** 接管内置行（槽位目录：reusing a shipped id replaces that cell）')
+  check(/name: "conversation\.session\.panel\.environment\.row",\s*\n\s*id: "project",\s*\n\s*order: 0,\s*\n\s*priority: -1/.test(client),
+    '用 **id=project** + **priority: -1** 影子覆盖内置行（同 id 同 priority 会抛错）')
   const slotBlock = client.slice(client.indexOf('slots.inject("conversation.session.panel.environment.row"'), client.indexOf('slots.inject("conversation.session.panel.environment.row"') + 400)
   check(!/id: "remote-ssh"/.test(slotBlock), '该槽位不再用自建 id（否则会变成两行，本地路径仍在）')
 
@@ -133,8 +134,11 @@ function grab(text, marker) {
   try { grab(noEndpoint, 'envForSession: async (args) => {') } catch (e) { threw = true }
   check(threw, '删掉端点 → A 段失配')
 
-  const backToOwnId = client.replace('                  id: "project",\n                  order: 0', '                  id: "remote-ssh",\n                  order: 10')
-  check(backToOwnId !== client && !/id: "project",\s*\n\s*order: 0/.test(backToOwnId), '改回自建 id（不再接管）→ B 段失配')
+  const backToOwnId = client.replace('                  id: "project",\n                  order: 0,\n                  priority: -1', '                  id: "remote-ssh",\n                  order: 10')
+  check(backToOwnId !== client && !/id: "project",\s*\n\s*order: 0,\s*\n\s*priority: -1/.test(backToOwnId), '改回自建 id（不再接管）→ B 段失配')
+
+  const dropPriority = client.replace('                  order: 0,\n                  priority: -1', '                  order: 0')
+  check(dropPriority !== client && !/id: "project",\s*\n\s*order: 0,\s*\n\s*priority: -1/.test(dropPriority), '去掉 priority（回到同 priority 冲突）→ B 段失配')
 
   const dropLocal = client.replace('if (!info.cwd) return null;', 'return null;')
   check(dropLocal !== client && !/if \(!info\.cwd\) return null;/.test(dropLocal), '本地会话不再画行 → B 段失配')

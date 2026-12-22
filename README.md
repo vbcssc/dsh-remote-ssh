@@ -106,7 +106,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 { "path": "~/project/train.py" }
 ```
 
-`remote_ssh_cat` 走 base64 传输（二进制安全），`remote_ssh_write` 为原子写入（写临时文件再 rename）。要一次读多个文件或大文件翻页用 `remote_ssh_read_full`（每页 48000 字符，可按 `page` 翻页）；要一次写多个文件，或按行数组给内容（`files: [{ filePath, lines, trailingNewline? }]`，每行是独立字符串，避免模板字面量里的反引号陷阱）用 `remote_ssh_batch_write_files`（对齐 `batch_write_files`，单次最多 20 个，返回 `written` / `failed` 明细）。
+`remote_ssh_cat` 走 base64 传输（二进制安全），`remote_ssh_write` 为原子写入（写临时文件再 rename）。分页读取一个远程大文件用 `remote_ssh_read_full`（单文件，每页 48000 字符，默认只读第 1 页；按 `page` 1..totalPages 翻页，越界返回 `page_out_of_range`，结果带 `ok`/`fileLines`/`pageLines`）；要一次写多个文件，或按行数组给内容（`files: [{ filePath, lines, trailingNewline? }]`，每行是独立字符串，避免模板字面量里的反引号陷阱）用 `remote_ssh_batch_write_files`（对齐 `batch_write_files`，单次最多 20 个，返回 `written` / `failed` 明细）。
 
 **示例 3 · 长时任务与挂起恢复**（构建 / 训练显式放宽，卡住可强杀会话）：
 
@@ -180,7 +180,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 | `remote_ssh_kill` | 强制关闭池化 SSH 会话，并尽力给远端进程组发 SIGHUP（挂起命令的兜底恢复） |
 | `remote_ssh_ls` | 列举远程目录 |
 | `remote_ssh_cat` | 读取远程文件（整份，≤4 MiB） |
-| `remote_ssh_read_full` | 分页读取远程文件（对齐 `read_full`：多文件、按行拼页、不可读只进 skipped、单文件 ≤4 MiB） |
+| `remote_ssh_read_full` | 分页读取一个远程文件（对齐 `read_full`：单文件、按行拼页、默认只读第 1 页、越界/不可读返回 `ok:false` 与 `reason`、单文件 ≤4 MiB） |
 | `remote_ssh_write` | 写入远程文件 |
 | `remote_ssh_batch_write_files` | 批量写入远程文件（对齐 `batch_write_files`：`files: [{ filePath, lines, trailingNewline? }]`，按行数组、单次 ≤20 个，逐文件返回 written/failed） |
 | `remote_ssh_grep` | 搜索远程文件内容 |
