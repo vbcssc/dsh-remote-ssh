@@ -106,7 +106,7 @@ Returns `{ ok, exitCode, stdout, stderr, error, truncated, isTimeout }` — e.g.
 { "path": "~/project/train.py" }
 ```
 
-`remote_ssh_cat` transfers base64 (binary-safe); `remote_ssh_write` is atomic (temp file + rename). To page through a large remote file use `remote_ssh_read_full` (one file per call, 48000 characters per page, page 1 by default; continue with `page` in 1..totalPages, out-of-range pages return `page_out_of_range`, result carries `ok`/`fileLines`/`pageLines`). To write several files at once, or supply content as line arrays (`files: [{ filePath, lines, trailingNewline? }]` — each line is its own string, avoiding the template-literal backtick trap), use `remote_ssh_batch_write_files` (mirrors `batch_write_files`, ≤20 files, per-file `written`/`failed`).
+`remote_ssh_cat` transfers base64 (binary-safe); `remote_ssh_write` is atomic (temp file + rename). To page through a large remote file use `remote_ssh_read_full` (one file per call, 48000 characters per page, page 1 by default; continue with `page` in 1..totalPages, out-of-range pages return `page_out_of_range`, result carries `ok`/`fileLines`/`pageLines`). To write one remote file from line arrays (`filePath`, `lines`, `trailingNewline?` — each line is its own string, avoiding the template-literal backtick trap), use `remote_ssh_batch_write_files` (mirrors `write_file`, single file; call once per file for several, returns `{ ok, path, lines, bytes, error? }`).
 
 **3 · Long jobs and hung-command recovery**:
 
@@ -182,7 +182,7 @@ Returns `{ ok, exitCode, stdout, stderr, error, truncated, isTimeout }` — e.g.
 | `remote_ssh_cat` | Read remote file (whole file, ≤4 MiB) |
 | `remote_ssh_read_full` | Read one remote file page by page (mirrors `read_full`: single file, line-based pages, page 1 by default, out-of-range or unreadable returns `ok:false` with `reason`, ≤4 MiB per file) |
 | `remote_ssh_write` | Write remote file |
-| `remote_ssh_batch_write_files` | Write multiple remote files (mirrors `batch_write_files`: `files: [{ filePath, lines, trailingNewline? }]`, line arrays, ≤20 per call, per-file written/failed) |
+| `remote_ssh_batch_write_files` | Write one remote file from line arrays (mirrors `write_file`: `filePath`, `lines`, `trailingNewline?`, single file; call once per file for several, returns `{ ok, path, lines, bytes, error? }`) |
 | `remote_ssh_grep` | Search remote file contents |
 | `remote_ssh_code_search` | Search remote source and expand each hit into its enclosing code block (ripgrep, falling back to grep) |
 | `remote_ssh_glob` | Find remote files by glob |
