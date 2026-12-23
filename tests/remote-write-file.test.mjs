@@ -175,7 +175,7 @@ check(toolBlock.includes('已写入 ') && toolBlock.includes('写入失败'), 'r
 check(!/isAbort/.test(toolBlock) && !/isTimeout/.test(toolBlock), '注册块不暴露内部 isAbort / isTimeout')
 check(!/MAX_BATCH_WRITE_FILES/.test(SRC), '不再保留批量上限常量')
 check(/freshnessForget\(stateDir, p\.id, request\.path\)/.test(helperSrc), '成功写入后作废 freshness 记录')
-check(/await remoteWriteFile\(runner, p, request\.path, request\.text\)/.test(helperSrc), '实际写入复用 remoteWriteFile（与 remote_ssh_write 同路径）')
+check(/await remoteWriteFile\(runner, p, request\.path, request\.text\)/.test(helperSrc), '实际写入复用 remoteWriteFile（与文件写回同路径）')
 check(/remote_ssh_write_file/.test(SRC.slice(SRC.indexOf('function remoteWorkspaceReadme'), SRC.indexOf('function remoteWorkspaceReadme') + 3000)), '远程工作区说明文件列出该工具')
 
 console.log('\n结果: ' + pass + ' 通过, ' + fail + ' 失败')

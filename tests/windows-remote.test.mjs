@@ -339,7 +339,7 @@ console.log('\nC. 真实函数 + 假 runner')
   const u = await api.remoteSyncUp({}, P, String.raw`C:\r`, String.raw`C:\m`, {})
   check(d.ok === false && /Windows 远程暂不支持 sync/.test(d.error) && /GNU tar/.test(d.error) && !/本地补丁/.test(d.error),
     'C15a Windows 远程上 sync 被显式拒绝，文案说明原因')
-  check(u.ok === false && /Windows 远程暂不支持 push/.test(u.error) && /remote_ssh_write/.test(u.error), 'C15b push 同样被显式拒绝，并给出替代路径')
+  check(u.ok === false && /Windows 远程暂不支持 push/.test(u.error) && /remote_ssh_write_file/.test(u.error), 'C15b push 同样被显式拒绝，并给出替代路径')
   check(calls === 0, 'C15c 被拒绝时不发出任何远端命令（不做半吊子同步）')
   api.winRemoteState.cache.set(api.profileKey(P), true)
   api.dropProfileRuntime(P)

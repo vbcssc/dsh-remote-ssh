@@ -405,7 +405,7 @@ console.log('E4 · 接线：查→推→记，且 push/sync/显式写之后忘�
   check((src.match(/freshnessForgetProfile\(wrapperDir, p\.id\)/g) || []).length === 4,
     'push/sync 成功后都清记录（工具 + API 两条路各两处 = 4）')
   check(/freshnessForget\(wrapperDir, p\.id, args\.path\)/.test(src), 'API writeFile 成功 → 忘掉该路径的记录')
-  check(/freshnessForget\(wrapperDir, tc\.profile\.id, rp\)/.test(src), 'remote_ssh_write 成功 → 忘掉该路径的记录')
+  check(/freshnessForget\(stateDir, p\.id, request\.path\)/.test(src), 'remote_ssh_write_file 成功 → 忘掉该路径的记录')
   check(/freshnessForget\(wrapperDir, profile\.id, rp\)/.test(src), '文件面板保存成功 → 忘掉该路径的记录')
   check(/else freshnessForget\(wrapperDir, p\.id, remoteFile\)/.test(src), '推送成功但读不到状态 → 不留陈旧记录')
   check(/writeBackFreshness: z\.boolean\(\)\.default\(true\)/.test(src), '设置项 writeBackFreshness 默认**开**')

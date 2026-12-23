@@ -14,7 +14,7 @@
 | 📂 远程文件 | 内置「文件」页签直接 SSH 读写远程文件，无需同步 |
 | 💻 远程终端 | 内置「终端」页签自动检测远程工作区，SSH 交互式终端，**落在工作区对应的远程目录**（与 VSCode Remote-SSH 一致） |
 | 🌐 远程工作区 | 选择远程目录创建原生工作区，一键进入远程环境 |
-| 🤖 模型工具 | 16 个 `remote_ssh_*` 工具，会话感知免填连接参数；命令级超时 + `remote_ssh_kill` 兜底恢复 |
+| 🤖 模型工具 | 15 个 `remote_ssh_*` 工具，会话感知免填连接参数；命令级超时 + `remote_ssh_kill` 兜底恢复 |
 | 🗂️ `@` 引用补全 | 远程工作区会话里 `@` 补全列**远端**文件（git 仓库走 `git ls-files`，实测 0.1s；非 git 用有界 `find`；索引缓存 + 900ms 查询预算，超时降级不卡输入框） |
 | ⚡ 打开提速 | 单往返合并读 + raw 文本快路径 + 结果缓存（LRU + 5s TTL）：首开 ≈**1.31×**，TTL 内重复打开 **0 往返**，过期复验 **≈5×**（真实超算实测）；`remote_ssh_exec` 连接复用 **≈15×** |
 
@@ -106,7 +106,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 { "path": "~/project/train.py" }
 ```
 
-`remote_ssh_cat` 走 base64 传输（二进制安全），`remote_ssh_write` 为原子写入（写临时文件再 rename）。分页读取一个远程大文件用 `remote_ssh_read_full`（单文件，每页 48000 字符，默认只读第 1 页；按 `page` 1..totalPages 翻页，越界返回 `page_out_of_range`，结果带 `ok`/`fileLines`/`pageLines`）；按行数组写一个远程文件（`filePath`、`lines`、`trailingNewline?`，每行是独立字符串，避免模板字面量里的反引号陷阱）用 `remote_ssh_write_file`（对齐 `write_file`，单文件；多文件在程序中逐个调用，返回 `{ ok, path, lines, bytes, error? }`）。
+`remote_ssh_cat` 走 base64 传输（二进制安全）。分页读取一个远程大文件用 `remote_ssh_read_full`（单文件，每页 48000 字符，默认只读第 1 页；按 `page` 1..totalPages 翻页，越界返回 `page_out_of_range`，结果带 `ok`/`fileLines`/`pageLines`）；按行数组写一个远程文件（`filePath`、`lines`、`trailingNewline?`，每行是独立字符串，避免模板字面量里的反引号陷阱）用 `remote_ssh_write_file`（对齐 `write_file`，单文件；多文件在程序中逐个调用，返回 `{ ok, path, lines, bytes, error? }`）。
 
 **示例 3 · 长时任务与挂起恢复**（构建 / 训练显式放宽，卡住可强杀会话）：
 
@@ -167,7 +167,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
   - **不想让草稿跟着进远端**：工作区可设 `writeBack: false` 整体关闭，或用 `writeBackExclude` 排除路径（镜像相对路径，支持 `*` / `**` / `?`，结尾带 `/` 视为目录前缀），例如 `["_patch/**", "*.log"]`。
   - **护栏 B（2.4.25 起，默认开）：推之前先看远端有没有被别人改过**。推送成功后插件记下远端的 `size:mtime`（`~/.dsh/remote-ssh/writeback-mtimes.json`），下次推同一路径前复查：**不一致或远端那份已消失 → 不推送**，并报错说明"本地镜像已写入成功、只是没推到远端"，给出 `remote_ssh_sync`（拉下来比对）/ `remote_ssh_push`（确认以本地为准）两条出路。共享集群上最常见的"另一个写入者"就是**你自己刚跑完的作业**，这条护栏挡的正是"作业改了远端、镜像还是旧版、agent 再写一次把改动覆盖掉"。
     - 只在**远端自己的时间轴**上自比（不与本地 mtime 比：跨机时钟偏移、tar/base64 重写都会让两边不可比）；**读不到 ≠ 被改过** —— `stat` 失败、ssh 抖动都归为"状态未知"照常推送，只留一行日志。
-    - 显式写远端（`remote_ssh_write`、`remote_ssh_write_file`、文件面板保存）或 `remote_ssh_push` / `remote_ssh_sync` 成功之后，相关记录会被清掉（那之后镜像与远端又是一致的）—— 这也是被拦下后的官方出路。
+    - 显式写远端（`remote_ssh_write_file`、文件面板保存）或 `remote_ssh_push` / `remote_ssh_sync` 成功之后，相关记录会被清掉（那之后镜像与远端又是一致的）—— 这也是被拦下后的官方出路。
     - **关掉它**：设置 `writeBackFreshness: false`，或环境变量 `DSH_REMOTE_SSH_WRITEBACK_FRESHNESS=off`（回到"每次都无条件覆盖"）。
   - **这些开关都能在设置面板里改**（2.4.25 起）：设置 → 本插件 → 「写回与终端（进阶）」有 `nodePath` / `writeBackFailure` / `writeBackFreshness`；每个远程工作区下面多一组「启用写回 + 写回排除」。
 
@@ -181,7 +181,6 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 | `remote_ssh_ls` | 列举远程目录 |
 | `remote_ssh_cat` | 读取远程文件（整份，≤4 MiB） |
 | `remote_ssh_read_full` | 分页读取一个远程文件（对齐 `read_full`：单文件、按行拼页、默认只读第 1 页、越界/不可读返回 `ok:false` 与 `reason`、单文件 ≤4 MiB） |
-| `remote_ssh_write` | 写入远程文件 |
 | `remote_ssh_write_file` | 按行数组写入一个远程文件（对齐 `write_file`：`filePath`、`lines`、`trailingNewline?`，单文件；多文件逐个调用，返回 `{ ok, path, lines, bytes, error? }`） |
 | `remote_ssh_grep` | 搜索远程文件内容 |
 | `remote_ssh_code_search` | 搜索远程源码，并把每个命中扩成它所在的代码块（rg 优先，退回 grep） |
@@ -245,7 +244,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 | --- | --- |
 | 远端是 Windows（OpenSSH 默认 shell 为 cmd.exe），文件面板 / 模型工具报 `'bash' is not recognized` 或 `The system cannot find the path specified` | 旧版把所有远端命令交给 `bash` + GNU 工具。现在首次使用时会探测远端（`echo __DSH_PROBE__%OS%__`，结果按连接缓存），Windows 远程改走 PowerShell 通道，文件面板与模型工具照常使用；`sync` / `push` 与 Git 面板除外（见下） |
 | 远端的 OpenSSH 默认 shell 是 PowerShell（不是 cmd.exe），文件面板仍然连不上 | 探针里的 `%OS%` 只在 cmd.exe 下展开，这类远端会被当成 POSIX。把 sshd 的 `DefaultShell` 改回 `cmd.exe`（PowerShell 作为默认 shell 的情况尚未适配） |
-| Windows 远程上「同步 / 推送」被拒绝，或 Git 面板报错 | 都是**未适配**，不是故障：`sync` / `push` 依赖 tar-over-ssh（GNU tar + POSIX shell），Git 面板的远端脚本是 POSIX shell 语法。远端文件的修改请用文件面板保存、上传，或用 `remote_ssh_write` 等模型工具 |
+| Windows 远程上「同步 / 推送」被拒绝，或 Git 面板报错 | 都是**未适配**，不是故障：`sync` / `push` 依赖 tar-over-ssh（GNU tar + POSIX shell），Git 面板的远端脚本是 POSIX shell 语法。远端文件的修改请用文件面板保存、上传，或用 `remote_ssh_write_file` 等模型工具 |
 | Windows 远程上保存或上传较大的文件时卡住不动，或报 scp 相关错误 | Windows OpenSSH 把 exec 的 stdin 交给 PowerShell 时，超过约 100 KB 的数据就不再送达，EOF 也时有时无。所以约 36 KB 以内的内容走一次 ssh；更大的保存与上传改用 **scp**（与本机 ssh 同目录的 `scp.exe`，同一套连接参数与口令通道）。scp 用不了（找不到 `scp.exe`、远端路径不是盘符绝对路径、传输失败）时自动回退成按 36 KB 分块追加 —— 慢，但能完成。可用环境变量 `DSH_REMOTE_SSH_SCP=0` 强制走分块 |
 | 已保存的连接改不了端口 / 私钥，只能新建一条，而新建之后工作区、会话全都要重来（服务器端口每次开机都变时尤其难受） | **2.4.51 起已支持原地编辑**（issue [#43](https://github.com/ZhangFengshun/dsh-remote-ssh/issues/43)）：设置 → 远程连接 → 卡片上的「编辑」→ 改完点「保存修改」。连接 `id` 不变，工作区、会话、镜像目录继续沿用；改端口后内置终端也能连上（镜像里的 `.remote-ssh.json` 会同步重写）。口令框留空 = 沿用已存口令 |
 | **「测试连接」或文件/工具类操作报 `连接失败: Host key verification failed.`**（口令是对的，内置「终端」却还能连上） | 主机密钥校验在**身份认证之前**就失败了，口令根本没被发出去 —— 与密码无关。插件对内部连接一律传 `-o StrictHostKeyChecking=accept-new`（`lib/index.js` 的 `sshArgv`）：它只对**从没见过**的主机自动记录 key，**已知主机换了 key** 一律硬失败（这正是防中间人的地方）。典型触发：VM 重装 / 重建 / 换了镜像，或端口转发（如 VirtualBox NAT 的 `127.0.0.1:2222`）改指向了另一台 VM —— 此时 `known_hosts` 里该主机的 **ED25519 / RSA / ECDSA 三把会全都不一样**，不是"少一条记录"。查证与修复：`ssh-keygen -F "[127.0.0.1]:2222"` 看命中行，再 `ssh-keygen -R "[127.0.0.1]:2222"` 删除，然后重连一次由 `accept-new` 写入新 key。**方括号 + 端口是必需的**：插件总是传 `-p`，记录键是 `[host]:port`，只删裸 `host` 删掉的是 22 端口那条、这里一点用没有。先确认换钥是你自己造成的；**不要**用 `StrictHostKeyChecking=no` 或 `~/.ssh/config` 里全局 `Host *` 关掉校验来绕过（那就失去了防中间人的意义）。内置「终端」页签的 wrapper 用的是 `StrictHostKeyChecking=no`（只打 WARNING 不拦），所以"终端能进、文件/工具报错"恰好就是这个签名 |

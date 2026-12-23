@@ -380,8 +380,8 @@ function grab(text, name) {
 
 // ---------------------------------------------------------------- E. 源码接线
 {
-  console.log('E. 源码接线（13 个走 SSH 的工具都要接信号）')
-  const SSH_TOOLS = ['remote_ssh_exec', 'remote_ssh_ls', 'remote_ssh_cat', 'remote_ssh_read_full', 'remote_ssh_write', 'remote_ssh_write_file', 'remote_ssh_grep',
+  console.log('E. 源码接线（12 个走 SSH 的工具都要接信号）')
+  const SSH_TOOLS = ['remote_ssh_exec', 'remote_ssh_ls', 'remote_ssh_cat', 'remote_ssh_read_full', 'remote_ssh_write_file', 'remote_ssh_grep',
     'remote_ssh_glob', 'remote_ssh_mkdir', 'remote_ssh_delete', 'remote_ssh_move', 'remote_ssh_sync', 'remote_ssh_push']
   const regions = {}
   for (const name of SSH_TOOLS) {
@@ -421,10 +421,10 @@ function grab(text, name) {
   check(/remoteSyncDown\(subprocess, signalRunner\(sig\)/.test(src) && /remoteSyncUp\(subprocess, p, ws\.remotePath, ws\.mirrorPath, syncOptsFrom\(ws, args\), sig\)/.test(src),
     'E sync / push 工具把 signal 交给底下两层')
 
-  // 16 个工具：profiles / kill / code_search 不在 SSH_TOOLS 之内（前两个不需要信号，code_search 走自己的信号路径）
+  // 15 个工具：profiles / kill / code_search 不在 SSH_TOOLS 之内（前两个不需要信号，code_search 走自己的信号路径）
   const allTools = [...src.matchAll(/name: "(remote_ssh_[a-z_]+)"/g)].map((m) => m[1])
-  check(allTools.length === 16, 'E 工具总数仍是 16（' + allTools.length + '）')
-  check(allTools.filter((t) => SSH_TOOLS.indexOf(t) >= 0).length === 13, 'E 其中 13 个走 SSH')
+  check(allTools.length === 15, 'E 工具总数仍是 15（' + allTools.length + '）')
+  check(allTools.filter((t) => SSH_TOOLS.indexOf(t) >= 0).length === 12, 'E 其中 12 个走 SSH')
 
   // M. 变异负向控制：断言必须有牙
   const mutated1 = src.replace(/if \(e && e\.isAbort\) \{[\s\S]*?return aborted\(\);\n      \}/, '')
