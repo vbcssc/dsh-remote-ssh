@@ -182,8 +182,8 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 | `remote_ssh_cat` | 读取远程文件（整份，≤4 MiB） |
 | `remote_ssh_read_full` | 分页读取一个远程文件（对齐 `read_full`：单文件、按行拼页、默认只读第 1 页、越界/不可读返回 `ok:false` 与 `reason`、单文件 ≤4 MiB） |
 | `remote_ssh_write_file` | 按行数组写入一个远程文件（对齐 `write_file`：`filePath`、`lines`、`trailingNewline?`，单文件；多文件逐个调用，返回 `{ ok, path, lines, bytes, error? }`） |
-| `remote_ssh_grep` | 搜索远程文件内容 |
-| `remote_ssh_code_search` | 搜索远程源码，并把每个命中扩成它所在的代码块（rg 优先，退回 grep） |
+| `remote_ssh_grep` | 搜索远程文件内容（grep 报错如非法正则、路径不存在时返回 `ok:false` 与错误文本，不再当成匹配行） |
+| `remote_ssh_code_search` | 搜索远程源码，并把每个命中扩成它所在的代码块（rg 优先，退回 grep；无命中/超时/报错分开返回，非法正则或坏路径报 `ok:false`，不再误报「无匹配」） |
 | `remote_ssh_glob` | 查找远程文件 |
 | `remote_ssh_mkdir` | 创建远程目录 |
 | `remote_ssh_delete` | 删除远程文件/目录 |
@@ -191,7 +191,7 @@ dsh plugin --profile <name> remove @zhangfengshun/dsh-remote-ssh
 | `remote_ssh_sync` | 远端同步到本地镜像（**整树**：可用 `paths`/`exclude` 收窄，体积超限会被拒，镜像独有文件默认不删） |
 | `remote_ssh_push` | 本地镜像推送回远端（自动排除插件自有的 `.remote-ssh.json` 与占位 `README.md`） |
 
-远程工作区会话中调用工具可免填 `profileId` 等连接参数；全部文件/命令类工具走持久 SSH 会话池 + 结果缓存，`remote_ssh_exec` 单命令实测 ≈15× 提速。
+远程工作区会话中调用工具可免填 `profileId` 等连接参数；显式传 `profileId` 时接受配置 id 或唯一同名的 name，找不到会显式报错（不会静默改用当前工作区的配置）。全部文件/命令类工具走持久 SSH 会话池 + 结果缓存，`remote_ssh_exec` 单命令实测 ≈15× 提速。
 
 ## `@` 文件引用补全
 

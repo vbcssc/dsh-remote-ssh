@@ -182,8 +182,8 @@ Returns `{ ok, exitCode, stdout, stderr, error, truncated, isTimeout }` — e.g.
 | `remote_ssh_cat` | Read remote file (whole file, ≤4 MiB) |
 | `remote_ssh_read_full` | Read one remote file page by page (mirrors `read_full`: single file, line-based pages, page 1 by default, out-of-range or unreadable returns `ok:false` with `reason`, ≤4 MiB per file) |
 | `remote_ssh_write_file` | Write one remote file from line arrays (mirrors `write_file`: `filePath`, `lines`, `trailingNewline?`, single file; call once per file for several, returns `{ ok, path, lines, bytes, error? }`) |
-| `remote_ssh_grep` | Search remote file contents |
-| `remote_ssh_code_search` | Search remote source and expand each hit into its enclosing code block (ripgrep, falling back to grep) |
+| `remote_ssh_grep` | Search remote file contents (grep failures such as an invalid regex or missing path return `ok:false` with the error text instead of being parsed as matches) |
+| `remote_ssh_code_search` | Search remote source and expand each hit into its enclosing code block (ripgrep, falling back to grep; no-match, timeout and failure are distinct results — an invalid regex or bad path returns `ok:false` instead of a bogus "no match") |
 | `remote_ssh_glob` | Find remote files by glob |
 | `remote_ssh_mkdir` | Create remote directory |
 | `remote_ssh_delete` | Delete remote file/directory |
@@ -191,7 +191,7 @@ Returns `{ ok, exitCode, stdout, stderr, error, truncated, isTimeout }` — e.g.
 | `remote_ssh_sync` | Sync remote to local mirror (**whole tree**: narrow it with `paths`/`exclude`, oversized roots are refused, mirror-only files are never deleted silently) |
 | `remote_ssh_push` | Push local mirror back to remote (the plugin's own `.remote-ssh.json` and placeholder `README.md` are always excluded) |
 
-In a remote-workspace session, `profileId` and other connection params can be omitted. All file/command tools run over the persistent SSH session pool + result cache; `remote_ssh_exec` measures ≈15× faster per command.
+In a remote-workspace session, `profileId` and other connection params can be omitted. When `profileId` is given explicitly it accepts a profile id or a unique profile name, and an unknown value fails loudly instead of silently falling back to the current workspace's profile. All file/command tools run over the persistent SSH session pool + result cache; `remote_ssh_exec` measures ≈15× faster per command.
 
 ## `@` File Reference Completion
 
